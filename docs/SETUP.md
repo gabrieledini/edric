@@ -29,3 +29,13 @@ La chiave è parte del percorso dei dati (`spaces/{SPACE_KEY}/...`), è inserita
 git remote add origin https://github.com/<utente>/edric-tracker.git
 git push -u origin main
 ```
+
+## 4. Pagina web (Netlify)
+
+1. In `web/js/config.js` sostituisci i valori `__FILL__` con quelli dell'oggetto `firebaseConfig` (sezione 1, punto 5) e fai commit. La config web di Firebase non è un segreto: la protezione dei dati è la chiave.
+2. Su <https://app.netlify.com> → **Add new site → Import an existing project** → GitHub → scegli il repository. Netlify legge `netlify.toml` (`publish = "web"`), nessun comando di build.
+3. In **Site configuration → Build & deploy → Branches** puoi limitare il deploy al ramo `main`.
+4. Link da condividere con i partecipanti: `https://<sito>.netlify.app/?k=<SPACE_KEY>`.
+5. Senza dati reali puoi provare la pagina con `https://<sito>.netlify.app/?demo=1` (dati finti, nessun accesso a Firebase).
+
+Prova in locale: `npx http-server web -p 8080 -c-1` e apri `http://localhost:8080/?demo=1`.

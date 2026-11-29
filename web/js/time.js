@@ -83,3 +83,29 @@ export function formatTime(ms) {
   const p = romeParts(ms);
   return `${pad(p.hour)}:${pad(p.minute)}`;
 }
+
+function utcOfKey(dayKey) {
+  const { y, m, d } = parseDayKey(dayKey);
+  return Date.UTC(y, m - 1, d);
+}
+
+/** Lunedì (dayKey) della settimana ISO 1 dell'anno. */
+function isoWeek1Monday(year) {
+  const jan4 = Date.UTC(year, 0, 4);
+  const dow = (new Date(jan4).getUTCDay() + 6) % 7; // 0 = lunedì
+  const mon = new Date(jan4 - dow * DAY_MS);
+  return `${mon.getUTCFullYear()}-${pad(mon.getUTCMonth() + 1)}-${pad(mon.getUTCDate())}`;
+}
+
+/** 'YYYY-Www' (formato di <input type="week">) della settimana che inizia a mondayKey. */
+export function isoWeekOf(mondayKey) {
+  const year = new Date(utcOfKey(addDays(mondayKey, 3))).getUTCFullYear();
+  const week = Math.round((utcOfKey(mondayKey) - utcOfKey(isoWeek1Monday(year))) / (7 * DAY_MS)) + 1;
+  return `${year}-W${pad(week)}`;
+}
+
+/** dayKey del lunedì della settimana ISO 'YYYY-Www'. */
+export function mondayOfIsoWeek(isoWeek) {
+  const [y, w] = isoWeek.split('-W').map(Number);
+  return addDays(isoWeek1Monday(y), (w - 1) * 7);
+}

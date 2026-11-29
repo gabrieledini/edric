@@ -37,3 +37,16 @@ test('weekRange a cavallo di fine mese/anno', () => {
 test('formatTime', () => {
   assert.equal(formatTime(Date.UTC(2026, 10, 30, 6, 5)), '07:05');
 });
+
+import { isoWeekOf, mondayOfIsoWeek } from '../js/time.js';
+
+test('isoWeekOf', () => {
+  assert.equal(isoWeekOf('2026-11-30'), '2026-W49');
+  assert.equal(isoWeekOf('2026-12-28'), '2026-W53');
+  assert.equal(isoWeekOf('2027-01-04'), '2027-W01');
+});
+test('mondayOfIsoWeek', () => {
+  assert.equal(mondayOfIsoWeek('2026-W49'), '2026-11-30');
+  assert.equal(mondayOfIsoWeek('2027-W01'), '2027-01-04');
+  assert.equal(mondayOfIsoWeek('2026-W01'), '2025-12-29');
+});
