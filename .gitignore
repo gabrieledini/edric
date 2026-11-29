@@ -1,0 +1,11 @@
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/google-services.json
+*.jks
+*.keystore
+firebase/firestore.rules
+node_modules/
+.idea/
+.superpowers/
