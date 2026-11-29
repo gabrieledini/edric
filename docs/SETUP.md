@@ -5,7 +5,7 @@ Guida passo-passo per chi gestisce il prototipo. Le sezioni seguono l'ordine in 
 ## 1. Progetto Firebase
 
 1. Vai su <https://console.firebase.google.com> → **Aggiungi progetto** (es. `edric-proto`). Google Analytics: **disattivato**.
-2. **Build → Firestore Database → Crea database**: modalità **produzione**, località **`eur3 (europe-west)`**.
+2. **Build → Firestore Database → Crea database**: modalità **produzione**, località dal menu a tendina: **`europe-west8 (Milano)`** o altra regione europea (non modificabile dopo); edizione **Standard**, ID `(default)`.
 3. **Build → Authentication → Inizia → Metodo di accesso → Anonimo → Abilita**.
 4. **Impostazioni progetto → Le tue app → Android**: package `it.tdnet.edric.tracker`, nessun SHA richiesto. Scarica **`google-services.json`** e conservalo (non va nel repository).
 5. **Impostazioni progetto → Le tue app → Web** (`</>`), nome `edric-mappa`, senza Hosting. Copia l'oggetto `firebaseConfig` mostrato: serve nella sezione 4.
