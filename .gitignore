@@ -8,4 +8,3 @@ android/app/google-services.json
 firebase/firestore.rules
 node_modules/
 .idea/
-.superpowers/

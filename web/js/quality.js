@@ -1,5 +1,5 @@
 // Metriche di qualità della raccolta per dispositivo × giorno.
-// Le regole sono quelle del design (docs/superpowers/specs/...-design.md, §5.6).
+// Regole: buco > 3 min, movimento > 2 m/s, viaggi non chiusi chiusi all'ultimo punto + 5 min (max 20:00).
 import { romeDayKey, romeTimeAt } from './time.js';
 
 export const GAP_MS = 180000;
