@@ -39,3 +39,19 @@ git push -u origin main
 5. Senza dati reali puoi provare la pagina con `https://<sito>.netlify.app/?demo=1` (dati finti, nessun accesso a Firebase).
 
 Prova in locale: `npx http-server web -p 8080 -c-1` e apri `http://localhost:8080/?demo=1`.
+
+## 5. Regole di sicurezza Firestore
+
+1. Genera le regole con la tua chiave (il file generato è ignorato da git):
+
+```bash
+node firebase/make-rules.mjs <SPACE_KEY>
+```
+
+2. Console Firebase → **Firestore Database → Regole**: sostituisci tutto con il contenuto di `firebase/firestore.rules` → **Pubblica**.
+3. Verifica nel **Rules Playground** (stessa pagina), con *Authenticated* attivo:
+   - `get` su `spaces/<SPACE_KEY>/devices/x` → **consentito**;
+   - `get` su `spaces/altrachiave/devices/x` → **negato**;
+   - `create` su `spaces/<SPACE_KEY>/devices/x` con dati `{"uid": "un-altro-uid"}` → **negato**;
+   - `delete` su qualsiasi documento → **negato**.
+4. Se cambi chiave: rigenera e ripubblica le regole, aggiorna il secret `SPACE_KEY` su GitHub, ricompila l'APK e invia il nuovo link della mappa.

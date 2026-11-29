@@ -1,0 +1,31 @@
+rules_version = '2';
+
+// Regole del prototipo Edric. Generate da firestore.rules.template con
+// `node firebase/make-rules.mjs <SPACE_KEY>`: NON committare il file generato.
+// La protezione in lettura è la segretezza della chiave; l'Auth anonima è
+// aperta a chiunque e serve solo a legare ogni scrittura al suo uid.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isKnownCollection(coll) {
+      return coll in ['devices', 'trips', 'batches', 'heartbeats', 'events'];
+    }
+
+    function ownsNew() {
+      return request.auth != null && request.resource.data.uid == request.auth.uid;
+    }
+
+    function validBatch(coll) {
+      return coll != 'batches'
+        || (request.resource.data.points is list && request.resource.data.points.size() <= 50);
+    }
+
+    match /spaces/{key}/{coll}/{docId} {
+      allow read: if key == '__SPACE_KEY__' && isKnownCollection(coll) && request.auth != null;
+      allow create: if key == '__SPACE_KEY__' && isKnownCollection(coll) && ownsNew() && validBatch(coll);
+      allow update: if key == '__SPACE_KEY__' && isKnownCollection(coll) && ownsNew() && validBatch(coll)
+        && resource.data.uid == request.auth.uid;
+      allow delete: if false;
+    }
+  }
+}
