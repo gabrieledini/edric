@@ -55,3 +55,20 @@ node firebase/make-rules.mjs <SPACE_KEY>
    - `create` su `spaces/<SPACE_KEY>/devices/x` con dati `{"uid": "un-altro-uid"}` → **negato**;
    - `delete` su qualsiasi documento → **negato**.
 4. Se cambi chiave: rigenera e ripubblica le regole, aggiorna il secret `SPACE_KEY` su GitHub, ricompila l'APK e invia il nuovo link della mappa.
+
+## 6. Secret di GitHub per la build dell'app
+
+Repository GitHub → **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Nome | Valore |
+|------|--------|
+| `GOOGLE_SERVICES_JSON_B64` | il file `google-services.json` codificato in base64 (vedi sotto) |
+| `SPACE_KEY` | la chiave della sezione 2 |
+
+Per ottenere il base64 su Windows (PowerShell), copiandolo negli appunti:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\percorso\google-services.json")) | Set-Clipboard
+```
+
+Ogni push lancia il workflow **CI** (scheda *Actions*): test della pagina web, test e build dell'app. L'APK di debug si scarica dall'artefatto **app-debug** della run.
