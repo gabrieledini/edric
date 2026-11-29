@@ -140,13 +140,8 @@ class TrackingService : Service() {
             nowInstant.atZone(RecordingWindow.ZONE).toLocalDate()
         if (stale) prefs.activeTripId = null
 
-        if (close == null) {
-            Log.i(TAG, "Fuori finestra di registrazione: non avvio")
-            prefs.activeTripId = null
-            stopSelf()
-            return
-        }
-
+        // startForeground va chiamato subito: dopo startForegroundService, fermarsi prima
+        // di averlo chiamato fa chiudere l'app dal sistema.
         try {
             ServiceCompat.startForeground(
                 this, NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
@@ -154,6 +149,14 @@ class TrackingService : Service() {
         } catch (e: Exception) {
             Log.w(TAG, "startForeground negato", e)
             app.repo.writeEvent(prefs.deviceId, now, "service_start_denied", mapOf("error" to e.javaClass.simpleName))
+            stopSelf()
+            return
+        }
+
+        if (close == null) {
+            Log.i(TAG, "Fuori finestra di registrazione: non avvio")
+            prefs.activeTripId = null
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }

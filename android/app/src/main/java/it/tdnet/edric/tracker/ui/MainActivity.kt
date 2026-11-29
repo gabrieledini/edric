@@ -18,6 +18,7 @@ import it.tdnet.edric.tracker.BuildConfig
 import it.tdnet.edric.tracker.EdricApp
 import it.tdnet.edric.tracker.R
 import it.tdnet.edric.tracker.core.RecordingWindow
+import it.tdnet.edric.tracker.core.TripResume
 import it.tdnet.edric.tracker.databinding.ActivityMainBinding
 import it.tdnet.edric.tracker.service.DeviceStatus
 import it.tdnet.edric.tracker.service.ServiceState
@@ -56,7 +57,7 @@ class MainActivity : AppCompatActivity() {
         b.btnStartStop.setOnClickListener {
             if (app.prefs.activeTripId != null || TrackingService.state.value.recording) {
                 TrackingService.stop(this)
-            } else {
+            } else if (RecordingWindow.isOpen(Instant.now())) {
                 saveLabel()
                 TrackingService.start(this)
             }
@@ -75,6 +76,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Se il sistema ha chiuso il servizio durante un viaggio, riaprire l'app lo riprende.
+        val prefs = app.prefs
+        if (app.signedIn.value &&
+            TripResume.shouldResume(prefs.activeTripId, prefs.tripStartedAt, TrackingService.state.value.recording, Instant.now())
+        ) {
+            TrackingService.start(this)
+        }
         refresh()
     }
 
