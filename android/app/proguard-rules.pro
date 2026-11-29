@@ -1,0 +1,1 @@
+# Minify disattivato nel prototipo.

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Edric · Mappa viaggi</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Edric <span>prototipo tracciamento</span></h1>
+    <span id="demo-badge" class="badge" hidden>DEMO</span>
+  </header>
+
+  <p id="message" class="message" role="status" hidden></p>
+
+  <main id="app">
+    <section class="filters" aria-label="Filtri">
+      <label class="field">Settimana <input id="week" type="week"></label>
+      <div id="days" class="days" role="group" aria-label="Giorno"></div>
+      <div id="devices" class="devices" role="group" aria-label="Colleghi"></div>
+      <label class="field">Pausa che divide un viaggio (min) <input id="gap" type="number" min="1" max="240" step="1"></label>
+    </section>
+
+    <div id="map" class="map" aria-label="Mappa dei viaggi"></div>
+
+    <section class="report" aria-labelledby="report-title">
+      <div class="report-head">
+        <h2 id="report-title">Qualità della raccolta</h2>
+        <button id="export" type="button">Esporta CSV</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Collega</th><th>Giorno</th><th>Viaggi</th><th>Punti</th>
+              <th title="Punti ricevuti su attesi, intero viaggio">Compl.</th>
+              <th title="Solo nei tratti in movimento (&gt; 7 km/h)">Compl. mov.</th>
+              <th title="Intervalli senza punti oltre 3 minuti">Buchi</th>
+              <th title="Ricezione − invio del batch: rete e coda offline">Ritardo rete</th>
+              <th title="Ricezione − ora del fix: include l'attesa del batch">Ritardo fix</th>
+              <th>Accur.</th><th title="Chiusure del processo durante un viaggio; sotto, i riavvii automatici del servizio">Kill</th><th>Batteria</th>
+            </tr>
+          </thead>
+          <tbody id="report-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
