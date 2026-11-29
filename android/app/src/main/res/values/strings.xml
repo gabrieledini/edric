@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Edric Tracker</string>
+    <string name="label_hint">Nome visualizzato (es. Auto Gabriele)</string>
+    <string name="checklist_title">Impostazioni necessarie</string>
+    <string name="perm_fine">Concedi posizione precisa</string>
+    <string name="perm_fine_ok">✓ Posizione precisa</string>
+    <string name="perm_bg">Concedi posizione «Consenti sempre»</string>
+    <string name="perm_bg_ok">✓ Posizione sempre consentita</string>
+    <string name="perm_notif">Consenti notifiche</string>
+    <string name="perm_notif_ok">✓ Notifiche</string>
+    <string name="perm_battery">Escludi dall\'ottimizzazione batteria</string>
+    <string name="perm_battery_ok">✓ Nessuna ottimizzazione batteria</string>
+    <string name="firebase_retry">Connessione al servizio non riuscita: riprova</string>
+    <string name="firebase_ok">✓ Collegato al servizio</string>
+    <string name="start_trip">Avvia viaggio</string>
+    <string name="stop_trip">Ferma viaggio</string>
+    <string name="stop">Ferma</string>
+    <string name="hint_label">Inserisci il nome visualizzato.</string>
+    <string name="hint_permissions">Concedi la posizione «Consenti sempre».</string>
+    <string name="hint_firebase">In attesa della connessione al servizio (serve la rete al primo avvio).</string>
+    <string name="hint_window">Registrazione possibile lun–ven 07:00–20:00.</string>
+    <string name="status">%1$s\nPunti registrati: %2$d · in coda: %3$d · ultimo invio: %4$s</string>
+    <string name="status_recording">● In registrazione</string>
+    <string name="status_idle">Nessun viaggio in corso</string>
+    <string name="footer">Versione %1$s · dispositivo %2$s</string>
+    <string name="channel_name">Registrazione viaggio</string>
+    <string name="notification_title">In registrazione</string>
+    <string name="notification_text">%1$d punti · in coda %2$d · ultimo invio %3$s</string>
+</resources>
