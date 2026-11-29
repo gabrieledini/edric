@@ -9,7 +9,8 @@ test('header con tutte le colonne nell\'ordine previsto', () => {
   assert.equal(header, CSV_COLUMNS.join(';'));
   assert.equal(CSV_COLUMNS[0], 'deviceId');
   assert.equal(CSV_COLUMNS.at(-1), 'lastBatteryOptIgnored');
-  assert.equal(CSV_COLUMNS.length, 24);
+  assert.equal(CSV_COLUMNS.length, 25);
+  assert.ok(CSV_COLUMNS.includes("restarts"));
 });
 
 test('valori con ; e virgolette quotati, null vuoto, decimali col punto', () => {

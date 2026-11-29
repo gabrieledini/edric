@@ -4,7 +4,7 @@ export const CSV_COLUMNS = [
   'deviceId', 'label', 'device', 'day', 'trips', 'expected', 'received', 'completenessPct',
   'movingExpected', 'movingReceived', 'movingCompletenessPct', 'gapCount', 'gapTotalMin',
   'latencyFixAvgS', 'latencyFixMaxS', 'latencyNetAvgS', 'latencyNetMaxS', 'accAvgM',
-  'kills', 'killReasons', 'batteryStart', 'batteryEnd', 'lastPermission', 'lastBatteryOptIgnored',
+  'kills', 'killReasons', 'restarts', 'batteryStart', 'batteryEnd', 'lastPermission', 'lastBatteryOptIgnored',
 ];
 
 function cell(v) {

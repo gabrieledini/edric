@@ -7,7 +7,6 @@ export const MOVING_MPS = 2;
 export const GRACE_MS = 300000;
 
 const MIN = 60000;
-const KILL_TYPES = new Set(['process_exit', 'service_restart']);
 
 const round1 = (x) => Math.round(x * 10) / 10;
 const pct = (num, den) => (den > 0 ? round1(Math.min(100, (num / den) * 100)) : null);
@@ -30,7 +29,7 @@ export function tripEnd(trip, tripPoints, nowMs) {
   const day = romeDayKey(trip.startedAt);
   const close = romeTimeAt(day, '20:00');
   if (day === romeDayKey(nowMs)) return Math.min(nowMs, close);
-  if (!tripPoints.length) return trip.startedAt;
+  if (!tripPoints.length) return Math.min(trip.startedAt + GRACE_MS, close);
   const last = Math.max(...tripPoints.map((p) => p.ts));
   return Math.min(last + GRACE_MS, close);
 }
@@ -78,7 +77,7 @@ function tripMetrics(trip, allTripPoints, nowMs) {
     }
   }
 
-  return { expected, received: pts.length, gapCount, gapMs, movingExpected, movingReceived, points: pts };
+  return { end, expected, received: pts.length, gapCount, gapMs, movingExpected, movingReceived, points: pts };
 }
 
 /**
@@ -116,6 +115,7 @@ export function computeQuality({ devices = [], trips = [], points = [], events =
 
     let expected = 0, received = 0, gapCount = 0, gapMs = 0, movingExpected = 0, movingReceived = 0;
     const dayPoints = [];
+    const intervals = [];
     for (const t of dayTrips) {
       const m = tripMetrics(t, pointsByTrip.get(t.id) || [], nowMs);
       expected += m.expected;
@@ -125,6 +125,7 @@ export function computeQuality({ devices = [], trips = [], points = [], events =
       movingExpected += m.movingExpected;
       movingReceived += m.movingReceived;
       dayPoints.push(...m.points);
+      intervals.push([t.startedAt, m.end]);
     }
 
     const fixLat = dayPoints.filter((p) => p.receivedAt != null).map((p) => (p.receivedAt - p.ts) / 1000);
@@ -135,7 +136,11 @@ export function computeQuality({ devices = [], trips = [], points = [], events =
     const netLat = [...batches.values()];
     const accs = dayPoints.filter((p) => p.acc != null).map((p) => p.acc);
 
-    const kills = (eventsByKey.get(key) || []).filter((e) => KILL_TYPES.has(e.type));
+    // Un'uscita del processo conta come kill solo se avviene durante un viaggio.
+    const dayEvents = eventsByKey.get(key) || [];
+    const inTrip = (ts) => intervals.some(([a, b]) => ts >= a && ts <= b);
+    const kills = dayEvents.filter((e) => e.type === 'process_exit' && inTrip(e.ts));
+    const restarts = dayEvents.filter((e) => e.type === 'service_restart').length;
     const reasons = [...new Set(kills.map((e) => e.reason).filter(Boolean))];
 
     const hbs = (hbByKey.get(key) || []).slice().sort((a, b) => a.ts - b.ts);
@@ -163,6 +168,7 @@ export function computeQuality({ devices = [], trips = [], points = [], events =
       accAvgM: avg(accs),
       kills: kills.length,
       killReasons: reasons.join(', '),
+      restarts,
       batteryStart: firstHb?.battery ?? null,
       batteryEnd: lastHb?.battery ?? null,
       lastPermission: lastHb?.locationPermission ?? null,

@@ -122,7 +122,7 @@ function renderTable() {
         <td class="num">${fmt(r.latencyNetAvgS, ' s')} <span class="sub">max ${fmt(r.latencyNetMaxS, ' s')}</span></td>
         <td class="num">${fmt(r.latencyFixAvgS, ' s')}</td>
         <td class="num">${fmt(r.accAvgM, ' m')}</td>
-        <td class="num ${r.kills ? 'bad' : ''}">${r.kills}${r.killReasons ? `<div class="sub">${escapeHtml(r.killReasons)}</div>` : ''}</td>
+        <td class="num ${r.kills ? 'bad' : ''}">${r.kills}${r.killReasons ? `<div class="sub">${escapeHtml(r.killReasons)}</div>` : ''}${r.restarts ? `<div class="sub">riavvii: ${r.restarts}</div>` : ''}</td>
         <td class="num">${fmt(r.batteryStart, '%')} → ${fmt(r.batteryEnd, '%')}</td>
       </tr>`).join('')
     : '<tr><td colspan="12" class="empty">Nessun viaggio per i filtri selezionati.</td></tr>';

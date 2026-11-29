@@ -114,7 +114,8 @@ test('tripEnd', () => {
   assert.equal(tripEnd(trip('a', 'd1', day('08:00'), null), pts('19:58'), LATER), day('20:00'));
   assert.equal(tripEnd(trip('a', 'd1', day('08:00'), null), pts('09:00'), day('10:00')), day('10:00'));
   assert.equal(tripEnd(trip('a', 'd1', day('08:00'), null), pts('19:00'), day('21:00')), day('20:00'));
-  assert.equal(tripEnd(trip('a', 'd1', day('08:00'), null), [], LATER), day('08:00'));
+  assert.equal(tripEnd(trip('a', 'd1', day('08:00'), null), [], LATER), day('08:05'));
+  assert.equal(tripEnd(trip('a', 'd1', day('19:58'), null), [], LATER), day('20:00'));
 });
 
 test('viaggio non chiuso di un giorno passato finisce all\'ultimo punto + 5 min', () => {
@@ -222,4 +223,32 @@ test('input vuoto', () => {
 test('haversine: 0.001° di latitudine ≈ 111 m', () => {
   const d = haversineM({ lat: 43.77, lon: 11.25 }, { lat: 43.771, lon: 11.25 });
   assert.ok(Math.abs(d - 111.2) < 0.5, `distanza ${d}`);
+});
+
+test('viaggio passato non chiuso e senza punti risulta un fallimento, non sparisce', () => {
+  const [r] = computeQuality({ ...base, trips: [trip('t1', 'd1', T, null)], points: [] });
+  assert.equal(r.expected, 5);
+  assert.equal(r.received, 0);
+  assert.equal(r.completenessPct, 0);
+});
+
+test('process_exit fuori dagli intervalli dei viaggi non è un kill', () => {
+  const events = [
+    { deviceId: 'd1', ts: T + 2 * MIN, type: 'process_exit', reason: 'LOW_MEMORY' },
+    { deviceId: 'd1', ts: romeTimeAt(MON, '22:00'), type: 'process_exit', reason: 'OTHER' },
+    { deviceId: 'd1', ts: T - 30 * MIN, type: 'process_exit', reason: 'USER_REQUESTED' },
+  ];
+  const [r] = computeQuality({ ...base, events, trips: [trip('t1', 'd1', T, T + 5 * MIN)], points: mkPoints('d1', 't1', T + MIN, 5) });
+  assert.equal(r.kills, 1);
+  assert.equal(r.killReasons, 'LOW_MEMORY');
+});
+
+test('service_restart contato a parte, non come kill', () => {
+  const events = [
+    { deviceId: 'd1', ts: T + 2 * MIN, type: 'process_exit', reason: 'LOW_MEMORY' },
+    { deviceId: 'd1', ts: T + 3 * MIN, type: 'service_restart' },
+  ];
+  const [r] = computeQuality({ ...base, events, trips: [trip('t1', 'd1', T, T + 5 * MIN)], points: mkPoints('d1', 't1', T + MIN, 5) });
+  assert.equal(r.kills, 1);
+  assert.equal(r.restarts, 1);
 });
