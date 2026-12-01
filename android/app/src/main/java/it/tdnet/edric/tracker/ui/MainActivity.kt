@@ -8,9 +8,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -42,7 +45,18 @@ class MainActivity : AppCompatActivity() {
         setContentView(b.root)
 
         b.labelInput.setText(app.prefs.label)
+        // In touch mode toccare un pulsante non toglie il focus al campo: il nome si valuta
+        // dal testo corrente e si salva con «Fatto», all'avvio del viaggio e in onPause.
         b.labelInput.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) saveLabel() }
+        b.labelInput.doAfterTextChanged { refresh() }
+        b.labelInput.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                saveLabel()
+                v.clearFocus()
+                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
+            }
+            false
+        }
 
         b.btnFine.setOnClickListener {
             requestForeground.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
@@ -86,8 +100,15 @@ class MainActivity : AppCompatActivity() {
         refresh()
     }
 
+    override fun onPause() {
+        saveLabel()
+        super.onPause()
+    }
+
+    private fun currentLabel() = b.labelInput.text?.toString()?.trim().orEmpty()
+
     private fun saveLabel() {
-        val label = b.labelInput.text?.toString()?.trim().orEmpty()
+        val label = currentLabel()
         if (label != app.prefs.label) {
             app.prefs.label = label
             if (label.isNotEmpty()) app.repo.upsertDevice(app.prefs.deviceId, label)
@@ -126,7 +147,7 @@ class MainActivity : AppCompatActivity() {
 
         val active = s.recording || app.prefs.activeTripId != null
         val windowOpen = RecordingWindow.isOpen(Instant.now())
-        val labelOk = app.prefs.label.isNotBlank()
+        val labelOk = currentLabel().isNotEmpty()
         b.btnStartStop.text = getString(if (active) R.string.stop_trip else R.string.start_trip)
         b.btnStartStop.isEnabled = active || (background && windowOpen && labelOk && signedIn)
         b.hint.text = when {
