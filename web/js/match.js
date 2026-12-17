@@ -48,6 +48,15 @@ export function parseMatchResponse(chunk, json) {
     const m = t ? matchings[t.matchings_index] : null;
     return m && m.confidence >= MIN_CONFIDENCE ? t.matchings_index : null;
   });
+  // Con tidy=true OSRM scarta i punti ravvicinati (soste, semafori) dentro un matching:
+  // se prima e dopo c'è lo stesso matching, quel tratto è già nella sua geometria.
+  for (let i = 0; i < label.length; i++) {
+    if (label[i] != null) continue;
+    let j = i;
+    while (j < label.length && label[j] == null) j++;
+    if (i > 0 && j < label.length && label[i - 1] === label[j]) label.fill(label[j], i, j);
+    i = j;
+  }
 
   const pieces = [];
   const emitted = new Set();
@@ -73,6 +82,7 @@ export function parseMatchResponse(chunk, json) {
 }
 
 export const MIN_INTERVAL_MS = 1100;
+export const REQUEST_TIMEOUT_MS = 10000;
 
 // Hash a 53 bit (cyrb53) per le chiavi di cache.
 function hash53(str) {
@@ -90,10 +100,14 @@ function hash53(str) {
 
 /**
  * Coda sequenziale verso OSRM, con cache e annullamento.
+ * Dopo un errore di rete/server, il resto della generazione fallisce subito senza richieste
+ * (si riprova alla prossima cancelPending, cioè al prossimo ridisegno).
  * @returns {{ matchSegment(points: Array): Promise<{pieces: Piece[], failed: boolean, cancelled: boolean}>, cancelPending(): void }}
  */
-export function createMatcher({ baseUrl, fetchFn, storage = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now }) {
+export function createMatcher({ baseUrl, fetchFn, storage = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, requestTimeoutMs = REQUEST_TIMEOUT_MS }) {
   let generation = 0;
+  let downGeneration = -1;
+  let inFlight = null;
   let tail = Promise.resolve();
   let lastFetchAt = -Infinity;
   const pending = new Set();
@@ -112,22 +126,30 @@ export function createMatcher({ baseUrl, fetchFn, storage = null, sleep = (ms) =
   // Restituisce { pieces, failed } oppure null se annullato durante l'attesa.
   async function matchChunk(chunk, gen) {
     const url = buildMatchUrl(baseUrl, chunk);
-    const key = `edric-match:v1:${hash53(url)}`;
+    const key = `edric-match:v2:${hash53(url)}`;
     const cached = cacheGet(key);
     if (cached) return { pieces: cached, failed: false };
+    const raw = () => ({ pieces: parseMatchResponse(chunk, null), failed: true });
+    if (downGeneration === gen) return raw();
     const wait = lastFetchAt + MIN_INTERVAL_MS - now();
     if (wait > 0) await sleep(wait);
     if (gen !== generation) return null;
     lastFetchAt = now();
-    const raw = () => ({ pieces: parseMatchResponse(chunk, null), failed: true });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
+    inFlight = controller;
     try {
-      const res = await fetchFn(url);
-      if (!res.ok && res.status !== 400) return raw();
+      const res = await fetchFn(url, { signal: controller.signal });
+      if (!res.ok && res.status !== 400) throw new Error(`HTTP ${res.status}`);
       const pieces = parseMatchResponse(chunk, await res.json());
       cacheSet(key, pieces);
       return { pieces, failed: false };
     } catch {
+      if (gen === generation) downGeneration = gen;
       return raw();
+    } finally {
+      clearTimeout(timer);
+      if (inFlight === controller) inFlight = null;
     }
   }
 
@@ -155,6 +177,8 @@ export function createMatcher({ baseUrl, fetchFn, storage = null, sleep = (ms) =
 
   function cancelPending() {
     generation++;
+    inFlight?.abort();
+    inFlight = null;
     for (const resolve of pending) resolve(CANCELLED);
     pending.clear();
   }

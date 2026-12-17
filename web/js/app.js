@@ -40,7 +40,7 @@ function safeLocalStorage() {
   }
 }
 
-const matcher = createMatcher({ baseUrl: osrmUrl, fetchFn: (u) => fetch(u), storage: safeLocalStorage() });
+const matcher = createMatcher({ baseUrl: osrmUrl, fetchFn: (u, opts) => fetch(u, { ...opts, referrerPolicy: 'no-referrer' }), storage: safeLocalStorage() });
 let matchGeneration = 0;
 let matchMessageShown = false; // il messaggio in alto è dell'aggancio (non di load)
 

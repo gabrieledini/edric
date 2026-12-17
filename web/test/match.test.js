@@ -147,6 +147,7 @@ test('matcher: errore di rete → tratto grezzo, failed, niente cache', async ()
   const r = await m.matchSegment(pts(5));
   assert.deepEqual(r, { pieces: [{ kind: 'raw', latlngs: pts(5).map(ll) }], failed: true, cancelled: false });
   assert.equal(storage.size(), 0);
+  m.cancelPending(); // nuovo ridisegno: si riprova
   await m.matchSegment(pts(5));
   assert.equal(f.calls.length, 2);
 });
@@ -203,4 +204,67 @@ test('matcher: cancelPending annulla le richieste in attesa, poi si riparte', as
   const r = await m.matchSegment(pts(7));
   assert.equal(r.cancelled, false);
   assert.equal(r.pieces[0].kind, 'matched');
+});
+
+// --- correzioni dalla revisione finale
+
+test('parseMatchResponse: punti scartati (null) dentro lo stesso matching non creano tratti grezzi', () => {
+  const P6 = pts(6);
+  const json = { code: 'Ok', matchings: [{ confidence: 0.5, geometry: geom([[1, 2], [3, 4]]) }], tracepoints: [0, 0, null, null, 0, 0].map(tp) };
+  assert.deepEqual(parseMatchResponse(P6, json), [{ kind: 'matched', latlngs: [[2, 1], [4, 3]] }]);
+});
+
+test('matcher: dopo un errore di rete i blocchi successivi falliscono subito senza richieste', async () => {
+  const c = clock(); const f = fakeFetch(c, () => new TypeError('Failed to fetch'));
+  const m = make(c, f);
+  const r1 = await m.matchSegment(pts(25));
+  const r2 = await m.matchSegment(pts(5));
+  assert.equal(f.calls.length, 1);
+  assert.equal(r1.failed, true);
+  assert.deepEqual(r1.pieces.map((p) => p.kind), ['raw', 'raw', 'raw']);
+  assert.deepEqual(r2, { pieces: [{ kind: 'raw', latlngs: pts(5).map(ll) }], failed: true, cancelled: false });
+  m.cancelPending();
+  await m.matchSegment(pts(5));
+  assert.equal(f.calls.length, 2, 'dopo cancelPending si riprova');
+});
+
+test('matcher: dopo un HTTP 503 i blocchi successivi falliscono subito', async () => {
+  const c = clock(); const f = fakeFetch(c, () => ({ ok: false, status: 503, body: {} }));
+  const r = await make(c, f).matchSegment(pts(25));
+  assert.equal(f.calls.length, 1);
+  assert.equal(r.failed, true);
+});
+
+const hangingFetch = () => {
+  const calls = [];
+  const fn = (url, opts) => new Promise((_, reject) => {
+    calls.push({ url, opts });
+    opts?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+  });
+  return { fn, calls };
+};
+
+test('matcher: richiesta senza risposta scade dopo requestTimeoutMs', async () => {
+  const f = hangingFetch();
+  const m = createMatcher({ baseUrl: 'https://x', fetchFn: f.fn, requestTimeoutMs: 20 });
+  const r = await m.matchSegment(pts(3));
+  assert.equal(r.failed, true);
+  assert.equal(r.pieces[0].kind, 'raw');
+});
+
+test('matcher: cancelPending interrompe la richiesta in corso e la coda riparte subito', async () => {
+  const f = hangingFetch();
+  let hang = true;
+  const fetchFn = (url, opts) => (hang ? f.fn(url, opts) : Promise.resolve({ ok: true, status: 200, json: async () => okBody(url) }));
+  const c = clock();
+  const m = createMatcher({ baseUrl: 'https://x', fetchFn, sleep: c.sleep, now: c.now, requestTimeoutMs: 60_000 });
+  const a = m.matchSegment(pts(3));
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(f.calls.length, 1);
+  m.cancelPending();
+  hang = false;
+  assert.equal((await a).cancelled, true);
+  assert.equal(f.calls[0].opts.signal.aborted, true);
+  const b = await m.matchSegment(pts(4));
+  assert.equal(b.pieces[0].kind, 'matched');
 });
