@@ -10,3 +10,7 @@ export const firebaseConfig = {
   appId: '1:752997787335:web:58dd0fe220d70059ac00e2',
   measurementId: 'G-KGFV31VFE6',
 };
+
+// Server OSRM per agganciare le tracce alle strade. Per usare un server proprio basta cambiare questo indirizzo.
+// Al server vanno solo coordinate, orari dei punti e raggi di ricerca: nessun dato identificativo.
+export const osrmUrl = 'https://router.project-osrm.org';

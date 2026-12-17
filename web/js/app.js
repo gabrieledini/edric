@@ -6,6 +6,8 @@ import { toCsv, CSV_COLUMNS } from './csv.js';
 import { mondayOf, weekRange, romeDayKey, isoWeekOf, mondayOfIsoWeek } from './time.js';
 import { makeDemoData } from './demo.js';
 import { createMap, renderTracks, clearTracks, escapeHtml } from './map.js';
+import { createMatcher } from './match.js';
+import { osrmUrl } from './config.js';
 
 const PALETTE = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#0fa3b1', '#f032e6', '#9a6324'];
 const DAY_NAMES = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven'];
@@ -25,9 +27,46 @@ const state = {
   rows: [],
   hidden: new Set(),
   colors: new Map(),
+  trackMode: 'road', // 'road' = agganciata alle strade (OSRM), 'raw' = punti GPS uniti da segmenti
 };
 
 let map = null;
+
+function safeLocalStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const matcher = createMatcher({ baseUrl: osrmUrl, fetchFn: (u, opts) => fetch(u, { ...opts, referrerPolicy: 'no-referrer' }), storage: safeLocalStorage() });
+let matchGeneration = 0;
+let matchMessageShown = false; // il messaggio in alto è dell'aggancio (non di load)
+
+function showMatchMessage(text, isError = false) {
+  showMessage(text, isError);
+  matchMessageShown = Boolean(text);
+}
+
+function stopMatching() {
+  matchGeneration++;
+  matcher.cancelPending();
+  if (matchMessageShown) showMatchMessage('');
+}
+
+async function matchTracks(handles) {
+  const gen = matchGeneration;
+  let failed = false;
+  for (let i = 0; i < handles.length; i++) {
+    showMatchMessage(`Aggancio alle strade: ${i}/${handles.length} tratti…`);
+    const r = await matcher.matchSegment(handles[i].seg);
+    if (r.cancelled || gen !== matchGeneration) return;
+    if (r.pieces.length) handles[i].replaceLine(r.pieces);
+    failed ||= r.failed;
+  }
+  showMatchMessage(failed ? 'Server OSRM non raggiungibile: mostrata la traccia GPS grezza' : '', failed);
+}
 
 function showMessage(text, isError = false) {
   const el = $('message');
@@ -46,6 +85,7 @@ function assignColors() {
 }
 
 async function load() {
+  stopMatching();
   showMessage('Caricamento…');
   clearTracks();
   state.data = null;
@@ -99,7 +139,17 @@ function renderMap() {
     byDevice.get(p.deviceId).push(p);
   }
   const segments = new Map([...byDevice].map(([id, pts]) => [id, segmentTrack(pts, state.gapMin * 60000)]));
-  renderTracks(map, segments, (id) => state.colors.get(id) || '#555', labelOf);
+  stopMatching();
+  const handles = renderTracks(map, segments, (id) => state.colors.get(id) || '#555', labelOf);
+  if (state.trackMode === 'road' && handles.length) matchTracks(handles);
+}
+
+function renderTrackMode() {
+  for (const b of $('track-mode').querySelectorAll('button')) {
+    const on = b.dataset.mode === state.trackMode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
 }
 
 function filteredRows() {
@@ -131,6 +181,7 @@ function renderTable() {
 
 function renderAll() {
   renderDayButtons();
+  renderTrackMode();
   renderDeviceFilter();
   renderMap();
   renderTable();
@@ -165,6 +216,13 @@ function init() {
     if (!day) return;
     state.day = day;
     renderAll();
+  });
+  $('track-mode').addEventListener('click', (e) => {
+    const mode = e.target.closest('button')?.dataset.mode;
+    if (!mode || mode === state.trackMode) return;
+    state.trackMode = mode;
+    renderTrackMode();
+    renderMap();
   });
   $('devices').addEventListener('change', (e) => {
     const id = e.target.dataset.dev;
