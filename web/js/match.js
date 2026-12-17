@@ -2,8 +2,11 @@
 // Nessun accesso a fetch, localStorage o DOM al caricamento: tutto è iniettato.
 // Alle richieste vanno solo coordinate, timestamp e raggi: mai identificativi.
 
-export const MAX_POINTS = 100;
-export const MIN_CONFIDENCE = 0.2;
+// Il server pubblico router.project-osrm.org accetta al massimo 10 punti per richiesta e raggi sotto i 45 m
+// (verificato il 2026-12-17). Con un server proprio si possono alzare.
+export const MAX_POINTS = 10;
+// Con un punto al minuto la confidence di OSRM è bassa anche su aggancio corretto (0,2–0,6 in città).
+export const MIN_CONFIDENCE = 0.1;
 
 /** Blocchi di ≤ MAX_POINTS punti; ogni blocco dopo il primo riparte dall'ultimo punto del precedente. */
 export function chunkPoints(points) {
@@ -17,7 +20,7 @@ export function chunkPoints(points) {
 
 /** Raggio di ricerca (m) attorno al fix, dall'accuratezza dichiarata. */
 export function radiusOf(acc) {
-  return Math.round(Math.min(50, Math.max(10, acc ?? 25)));
+  return Math.round(Math.min(40, Math.max(25, acc ?? 30)));
 }
 
 export function buildMatchUrl(baseUrl, chunk) {

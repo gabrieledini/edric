@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chunkPoints, radiusOf, buildMatchUrl, parseMatchResponse } from '../js/match.js';
+import { chunkPoints, radiusOf, buildMatchUrl, parseMatchResponse, MAX_POINTS, MIN_CONFIDENCE } from '../js/match.js';
 
 const pts = (n) => Array.from({ length: n }, (_, i) => ({ lat: 43 + i / 1000, lon: 11 + i / 1000, ts: i * 60000, acc: 8 }));
 
@@ -10,25 +10,26 @@ test('chunkPoints: meno di 2 punti non produce blocchi', () => {
   assert.deepEqual(chunkPoints([]), []);
   assert.deepEqual(chunkPoints(pts(1)), []);
 });
-test('chunkPoints: fino a 100 punti un solo blocco', () => {
+test('chunkPoints: fino a 10 punti un solo blocco (limite del server pubblico)', () => {
+  assert.equal(MAX_POINTS, 10);
   assert.deepEqual(chunkPoints(pts(2)).map((c) => c.length), [2]);
-  assert.deepEqual(chunkPoints(pts(100)).map((c) => c.length), [100]);
+  assert.deepEqual(chunkPoints(pts(10)).map((c) => c.length), [10]);
 });
 test('chunkPoints: blocchi successivi ripartono dall\'ultimo punto del precedente', () => {
-  const chunks = chunkPoints(pts(101));
-  assert.deepEqual(chunks.map((c) => c.length), [100, 2]);
-  assert.equal(chunks[1][0], chunks[0][99]);
-  assert.deepEqual(chunkPoints(pts(250)).map((c) => c.length), [100, 100, 52]);
+  const chunks = chunkPoints(pts(11));
+  assert.deepEqual(chunks.map((c) => c.length), [10, 2]);
+  assert.equal(chunks[1][0], chunks[0][9]);
+  assert.deepEqual(chunkPoints(pts(25)).map((c) => c.length), [10, 10, 7]);
 });
 
 // --- radiusOf
 
-test('radiusOf: default 25 m, limitato tra 10 e 50 e arrotondato', () => {
-  assert.equal(radiusOf(null), 25);
-  assert.equal(radiusOf(undefined), 25);
-  assert.equal(radiusOf(3), 10);
-  assert.equal(radiusOf(17.4), 17);
-  assert.equal(radiusOf(200), 50);
+test('radiusOf: default 30 m, limitato tra 25 e 40 (il server pubblico rifiuta 45) e arrotondato', () => {
+  assert.equal(radiusOf(null), 30);
+  assert.equal(radiusOf(undefined), 30);
+  assert.equal(radiusOf(3), 25);
+  assert.equal(radiusOf(32.4), 32);
+  assert.equal(radiusOf(200), 40);
 });
 
 // --- buildMatchUrl
@@ -43,7 +44,7 @@ test('buildMatchUrl: coordinate lon,lat, timestamp in secondi, raggi e parametri
   const url = buildMatchUrl('https://x', [identifying, second]);
   assert.ok(url.startsWith('https://x/match/v1/driving/11.250000,43.770000;11.260000,43.780000?'), url);
   assert.ok(url.includes('timestamps=1700000000;1700000060'), url);
-  assert.ok(url.includes('radiuses=10;30'), url);
+  assert.ok(url.includes('radiuses=25;30'), url);
   for (const p of ['geometries=geojson', 'overview=full', 'gaps=split', 'tidy=true']) assert.ok(url.includes(p), p);
 });
 test('buildMatchUrl: nessun dato identificativo nella richiesta', () => {
@@ -78,7 +79,8 @@ test('parseMatchResponse: punto non agganciato tra due matching diventa tratto g
   ]);
 });
 test('parseMatchResponse: matching poco affidabile diventa grezzo', () => {
-  const json = { code: 'Ok', matchings: [{ confidence: 0.1, geometry: geom([[1, 2]]) }], tracepoints: [0, 0, 0, 0, 0].map(tp) };
+  assert.equal(MIN_CONFIDENCE, 0.1);
+  const json = { code: 'Ok', matchings: [{ confidence: 0.05, geometry: geom([[1, 2]]) }], tracepoints: [0, 0, 0, 0, 0].map(tp) };
   assert.deepEqual(parseMatchResponse(P, json), [{ kind: 'raw', latlngs: P.map(ll) }]);
 });
 test('parseMatchResponse: errore o risposta non valida diventa un solo tratto grezzo', () => {
@@ -131,9 +133,9 @@ test('matcher: risposta Ok produce tratti agganciati e la seconda volta usa la c
   assert.deepEqual(r2, r1);
   assert.equal(f.calls.length, 1);
 });
-test('matcher: 250 punti → 3 richieste distanziate di almeno MIN_INTERVAL_MS', async () => {
+test('matcher: 25 punti → 3 richieste distanziate di almeno MIN_INTERVAL_MS', async () => {
   const c = clock(); const f = fakeFetch(c);
-  const r = await make(c, f).matchSegment(pts(250));
+  const r = await make(c, f).matchSegment(pts(25));
   assert.equal(f.calls.length, 3);
   assert.equal(r.pieces.length, 3);
   for (let i = 1; i < f.calls.length; i++) assert.ok(f.calls[i].at - f.calls[i - 1].at >= MIN_INTERVAL_MS);

@@ -21,6 +21,12 @@
     <section class="filters" aria-label="Filtri">
       <label class="field">Settimana <input id="week" type="week"></label>
       <div id="days" class="days" role="group" aria-label="Giorno"></div>
+      <div class="field">Traccia
+        <div id="track-mode" class="days" role="group" aria-label="Traccia">
+          <button type="button" data-mode="road">Su strada</button>
+          <button type="button" data-mode="raw">GPS grezzo</button>
+        </div>
+      </div>
       <div id="devices" class="devices" role="group" aria-label="Colleghi"></div>
       <label class="field">Pausa che divide un viaggio (min) <input id="gap" type="number" min="1" max="240" step="1"></label>
     </section>
