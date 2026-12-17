@@ -68,3 +68,93 @@ export function parseMatchResponse(chunk, json) {
   if (raw) pieces.push(raw);
   return pieces;
 }
+
+export const MIN_INTERVAL_MS = 1100;
+
+// Hash a 53 bit (cyrb53) per le chiavi di cache.
+function hash53(str) {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/**
+ * Coda sequenziale verso OSRM, con cache e annullamento.
+ * @returns {{ matchSegment(points: Array): Promise<{pieces: Piece[], failed: boolean, cancelled: boolean}>, cancelPending(): void }}
+ */
+export function createMatcher({ baseUrl, fetchFn, storage = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now }) {
+  let generation = 0;
+  let tail = Promise.resolve();
+  let lastFetchAt = -Infinity;
+  const pending = new Set();
+  const CANCELLED = { pieces: [], failed: false, cancelled: true };
+
+  const cacheGet = (key) => {
+    try {
+      const v = storage?.getItem(key);
+      return v ? JSON.parse(v) : null;
+    } catch { return null; }
+  };
+  const cacheSet = (key, pieces) => {
+    try { storage?.setItem(key, JSON.stringify(pieces)); } catch { /* cache facoltativa */ }
+  };
+
+  // Restituisce { pieces, failed } oppure null se annullato durante l'attesa.
+  async function matchChunk(chunk, gen) {
+    const url = buildMatchUrl(baseUrl, chunk);
+    const key = `edric-match:v1:${hash53(url)}`;
+    const cached = cacheGet(key);
+    if (cached) return { pieces: cached, failed: false };
+    const wait = lastFetchAt + MIN_INTERVAL_MS - now();
+    if (wait > 0) await sleep(wait);
+    if (gen !== generation) return null;
+    lastFetchAt = now();
+    const raw = () => ({ pieces: parseMatchResponse(chunk, null), failed: true });
+    try {
+      const res = await fetchFn(url);
+      if (!res.ok && res.status !== 400) return raw();
+      const pieces = parseMatchResponse(chunk, await res.json());
+      cacheSet(key, pieces);
+      return { pieces, failed: false };
+    } catch {
+      return raw();
+    }
+  }
+
+  function matchSegment(points) {
+    const chunks = chunkPoints(points);
+    if (!chunks.length) return Promise.resolve({ pieces: [], failed: false, cancelled: false });
+    const gen = generation;
+    return new Promise((resolve) => {
+      pending.add(resolve);
+      tail = tail.then(async () => {
+        const pieces = [];
+        let failed = false;
+        for (const chunk of chunks) {
+          if (gen !== generation) return;
+          const r = await matchChunk(chunk, gen);
+          if (!r || gen !== generation) return;
+          pieces.push(...r.pieces);
+          failed ||= r.failed;
+        }
+        pending.delete(resolve);
+        resolve({ pieces, failed, cancelled: false });
+      });
+    });
+  }
+
+  function cancelPending() {
+    generation++;
+    for (const resolve of pending) resolve(CANCELLED);
+    pending.clear();
+  }
+
+  return { matchSegment, cancelPending };
+}

@@ -93,3 +93,112 @@ test('parseMatchResponse: primo punto non agganciato', () => {
     { kind: 'matched', latlngs: [[2, 1]] },
   ]);
 });
+
+// --- createMatcher
+
+import { createMatcher, MIN_INTERVAL_MS } from '../js/match.js';
+
+function clock() {
+  let t = 1_000_000;
+  return { now: () => t, sleep: async (ms) => { t += Math.max(0, ms); } };
+}
+const okBody = (url) => {
+  const n = url.split('/driving/')[1].split('?')[0].split(';').length;
+  return { code: 'Ok', matchings: [{ confidence: 0.9, geometry: geom([[11, 43], [11.5, 43.5]]) }], tracepoints: Array.from({ length: n }, () => tp(0)) };
+};
+function fakeFetch(c, respond = (url) => ({ ok: true, status: 200, body: okBody(url) })) {
+  const calls = [];
+  const fn = async (url) => {
+    calls.push({ url, at: c.now() });
+    const r = respond(url, calls.length);
+    if (r instanceof Error) throw r;
+    return { ok: r.ok, status: r.status, json: async () => (r.body === undefined ? JSON.parse('{') : r.body) };
+  };
+  return { fn, calls };
+}
+const mapStorage = () => {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), size: () => m.size };
+};
+const make = (c, f, storage = mapStorage()) => createMatcher({ baseUrl: 'https://x', fetchFn: f.fn, storage, sleep: c.sleep, now: c.now });
+
+test('matcher: risposta Ok produce tratti agganciati e la seconda volta usa la cache', async () => {
+  const c = clock(); const f = fakeFetch(c);
+  const m = make(c, f);
+  const r1 = await m.matchSegment(pts(5));
+  assert.deepEqual(r1, { pieces: [{ kind: 'matched', latlngs: [[43, 11], [43.5, 11.5]] }], failed: false, cancelled: false });
+  const r2 = await m.matchSegment(pts(5));
+  assert.deepEqual(r2, r1);
+  assert.equal(f.calls.length, 1);
+});
+test('matcher: 250 punti → 3 richieste distanziate di almeno MIN_INTERVAL_MS', async () => {
+  const c = clock(); const f = fakeFetch(c);
+  const r = await make(c, f).matchSegment(pts(250));
+  assert.equal(f.calls.length, 3);
+  assert.equal(r.pieces.length, 3);
+  for (let i = 1; i < f.calls.length; i++) assert.ok(f.calls[i].at - f.calls[i - 1].at >= MIN_INTERVAL_MS);
+});
+test('matcher: errore di rete → tratto grezzo, failed, niente cache', async () => {
+  const c = clock(); const f = fakeFetch(c, () => new TypeError('Failed to fetch'));
+  const storage = mapStorage();
+  const m = make(c, f, storage);
+  const r = await m.matchSegment(pts(5));
+  assert.deepEqual(r, { pieces: [{ kind: 'raw', latlngs: pts(5).map(ll) }], failed: true, cancelled: false });
+  assert.equal(storage.size(), 0);
+  await m.matchSegment(pts(5));
+  assert.equal(f.calls.length, 2);
+});
+test('matcher: HTTP 429 e 503 → failed, niente cache', async () => {
+  for (const status of [429, 503]) {
+    const c = clock(); const f = fakeFetch(c, () => ({ ok: false, status, body: { message: 'x' } }));
+    const storage = mapStorage();
+    const r = await make(c, f, storage).matchSegment(pts(3));
+    assert.equal(r.failed, true, String(status));
+    assert.equal(r.pieces[0].kind, 'raw');
+    assert.equal(storage.size(), 0);
+  }
+});
+test('matcher: JSON non leggibile → failed', async () => {
+  const c = clock(); const f = fakeFetch(c, () => ({ ok: true, status: 200, body: undefined }));
+  const r = await make(c, f).matchSegment(pts(3));
+  assert.equal(r.failed, true);
+});
+test('matcher: HTTP 400 NoMatch → grezzo, non failed, in cache', async () => {
+  const c = clock(); const f = fakeFetch(c, () => ({ ok: false, status: 400, body: { code: 'NoMatch' } }));
+  const storage = mapStorage();
+  const m = make(c, f, storage);
+  const r = await m.matchSegment(pts(3));
+  assert.deepEqual(r, { pieces: [{ kind: 'raw', latlngs: pts(3).map(ll) }], failed: false, cancelled: false });
+  assert.equal(storage.size(), 1);
+  await m.matchSegment(pts(3));
+  assert.equal(f.calls.length, 1);
+});
+test('matcher: storage che lancia eccezioni equivale a nessuna cache', async () => {
+  const c = clock(); const f = fakeFetch(c);
+  const bad = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('quota'); } };
+  const r = await make(c, f, bad).matchSegment(pts(4));
+  assert.equal(r.failed, false);
+  assert.equal(r.pieces[0].kind, 'matched');
+});
+test('matcher: storage null funziona', async () => {
+  const c = clock(); const f = fakeFetch(c);
+  const r = await make(c, f, null).matchSegment(pts(4));
+  assert.equal(r.pieces[0].kind, 'matched');
+});
+test('matcher: un solo punto non fa richieste', async () => {
+  const c = clock(); const f = fakeFetch(c);
+  assert.deepEqual(await make(c, f).matchSegment(pts(1)), { pieces: [], failed: false, cancelled: false });
+  assert.equal(f.calls.length, 0);
+});
+test('matcher: cancelPending annulla le richieste in attesa, poi si riparte', async () => {
+  const c = clock(); const f = fakeFetch(c);
+  const m = make(c, f);
+  const a = m.matchSegment(pts(5));
+  const b = m.matchSegment(pts(6));
+  m.cancelPending();
+  assert.deepEqual(await a, { pieces: [], failed: false, cancelled: true });
+  assert.deepEqual(await b, { pieces: [], failed: false, cancelled: true });
+  const r = await m.matchSegment(pts(7));
+  assert.equal(r.cancelled, false);
+  assert.equal(r.pieces[0].kind, 'matched');
+});
